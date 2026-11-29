@@ -31,14 +31,43 @@
 
 ## 安装
 
+### 方式一：让 DSH 自己装（最省事）
+
+在 DSH 对话框里发一句话就行：
+
+```
+帮我安装插件 https://github.com/yxl826/dsh-surfcore-usage
+```
+
+DSH 会自己把它装进当前 profile。装完重启 DSH，或按 F5 刷新页面。
+
+### 方式二：手动点添加
+
+1. 打开 DSH，左侧点 **插件**
+2. 右上角点 **添加插件**
+3. 输入包名 `dsh-surfcore-usage`
+4. 点 **安装**
+5. 重启 DSH，或按 F5 刷新页面
+6. 设置里出现 **SurfCore 用量** 即成功
+
+### 方式三：命令行
+
 ```bash
 dsh plugin --profile <你的 profile> add dsh-surfcore-usage
 ```
 
-或把本仓库目录放进 profile：`dsh plugin --profile <profile> add <本目录绝对路径>`。
-桌面端在「设置 → 插件」里添加本地目录。
+本地开发时，装目录而不是包名：
 
-安装后打开 **设置 → SurfCore 用量**：
+```bash
+dsh plugin --profile <你的 profile> add <本目录绝对路径>
+```
+
+> 桌面端 profile 由 Electron 独占，命令行可能被拒（`managed exclusively by the Electron application`）。
+> 遇到就用方式一或方式二。三种方式装完都要重启 DSH 或刷新页面——客户端模块是页面加载时的快照，不刷新看不到新面板。
+
+### 装好之后
+
+打开 **设置 → SurfCore 用量**：
 
 | 项 | 说明 |
 |---|---|
