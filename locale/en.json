@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SurfCore usage",
+    "description": "Send /surfuse in QQ to query SurfCore's daily token and CNY spend as a usage card; commands are configurable on this page. Requires SurfCore to be installed first: this plugin only reads its usage data and never modifies it."
+  }
+}

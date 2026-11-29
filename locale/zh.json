@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SurfCore 用量",
+    "description": "在 QQ 里用 /surfuse 查询 SurfCore 的每日 Token 与人民币消耗并生成用量卡片，命令可在本页自定义。需要先安装 SurfCore：本插件只读它的用量数据，不修改它。"
+  }
+}

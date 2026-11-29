@@ -1,0 +1,52 @@
+{
+  "name": "dsh-surfcore-usage",
+  "version": "1.1.0",
+  "description": "在 QQ 里查询 SurfCore 的每日 Token 与人民币消耗，指令与回复方式可在 DSH 设置页自定义。【需要先安装 SurfCore】独立插件，不修改 SurfCore。",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "surfcore",
+    "qq",
+    "token-usage",
+    "billing",
+    "onebot"
+  ],
+  "author": "yxl826",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yxl826/dsh-surfcore-usage.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yxl826/dsh-surfcore-usage/issues"
+  },
+  "homepage": "https://github.com/yxl826/dsh-surfcore-usage#readme"
+}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="SurfCore usage">
+  <rect width="64" height="64" rx="14" fill="#1c2236"/>
+  <!-- 用量柱 -->
+  <rect x="13" y="34" width="8" height="16" rx="2.5" fill="#56ccf2"/>
+  <rect x="25" y="26" width="8" height="24" rx="2.5" fill="#6c5ce7"/>
+  <rect x="37" y="18" width="8" height="32" rx="2.5" fill="#4cd199"/>
+  <!-- 顶部占用环 -->
+  <circle cx="49" cy="20" r="7" fill="none" stroke="#343c52" stroke-width="3"/>
+  <path d="M49 13a7 7 0 0 1 6.4 9.8" fill="none" stroke="#ffb03b" stroke-width="3" stroke-linecap="round"/>
+  <!-- 基线 -->
+  <rect x="12" y="50" width="40" height="2.5" rx="1.25" fill="#3d4560"/>
+</svg>

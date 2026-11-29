@@ -1,0 +1,10 @@
+# ============================================================================
+# dsh-surfcore-usage —— 独立 DSH 插件
+# ============================================================================
+# 前置依赖：必须先安装并运行 SurfCore（本插件只读它的用量数据，不修改它）。
+# 自己连 OneBot WS 收发 QQ 消息，不依赖 SurfCore 的 bridge.js。
+# ⚠️ 主行 id 必须与包名一致（dsh-surfcore-usage）。
+- insert:
+    - id: dsh-surfcore-usage
+      name: dsh-surfcore-usage
+      config: {}

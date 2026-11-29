@@ -1,0 +1,37 @@
+dsh-surfcore-usage v1.1.0
+============================================================
+
+这是一个 DSH 插件仓库，需要你在自己机器上推到 GitHub 并发到 npm。
+详细步骤见 PUBLISH.md（照着做即可，每步都有验证方法）。
+
+【三步概览】
+
+  1. 改 package.json 里 3 处 GITHUB_USER -> 你的 GitHub 用户名
+  2. git init / commit / push 到 GitHub（仓库名必须是 dsh-surfcore-usage）
+  3. npm publish --access public
+
+【包内文档】
+
+  PUBLISH.md       >>> 先看这个：手把手发布步骤 <<<
+  DEVELOPMENT.md   架构原理、开发调试、排错表
+  README.md        给插件市场用户看的说明（含"必须先装 SurfCore"声明）
+
+【前提条件】
+
+  - 本插件依赖 SurfCore 才能工作（只读它的用量数据，不修改它）
+  - 发布需要本机有 Git 和 Node.js/npm
+  - 没有的话，PUBLISH.md 的「第 0 步」里有下载地址
+
+【文件说明】
+
+  package.json      包名 dsh-surfcore-usage，已去掉 private，可直接 npm publish
+  cordis.patch.yml  插件行声明（id 必须等于包名）
+  index.js          Host 端：OneBot 连接、命令处理、配置 API
+  client.js         Client 端：DSH 设置页（手写 ModuleLoader，无需构建）
+  lib/usage.js      数据聚合与渲染
+  lib/ws-min.js     最小 WebSocket 客户端（node:net 实现）
+  lib/render.py     Pillow 图片卡片
+  locale/           中英文标题与描述
+  icon.svg          插件图标
+
+发布前请对照 PUBLISH.md 末尾的「发布前自检清单」逐条确认。
