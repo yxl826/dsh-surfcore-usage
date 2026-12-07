@@ -28,6 +28,10 @@
 - 仅主人 QQ 可用，其他人发送静默忽略
 - 装了 Pillow 发图片卡片；没有就自动回退纯文本图表
 - 展示 token 占用条、分类进度、**近 7 日趋势（横轴按天排布）**、人民币花费与 ¥限额
+- **各会话消耗**：按群号 / 私聊列出当天各自烧掉的 token 与花费（v1.2.0 起只显示 token，不再显示调用次数）
+- **各模型消耗**：同一天里每个模型各自用了多少 token
+- **按模型限并发**：给某个模型设并发上限，超出的请求排队，避免把免费额度打成 429
+- **模型故障转移**：请求在吐出内容前就 429 / 超时 / 断流时，自动切到备用模型重试（可选，默认不启用）
 
 ## 安装
 
@@ -84,9 +88,19 @@ OneBot 地址与令牌自动探测，也可在 `~/.dsh/surfcore-usage/config.jso
 | 数据 | 来源 |
 |---|---|
 | QQ / 其他 token 与金额 | 账本 `k=turn` 行按本地日期聚合（`k=base` 是累计快照，计入会重复，故排除） |
+| 各会话 / 各模型拆分 | 同一条 `k=turn` 行按 `sid\|turn\|step\|retry` 去重后，再按 `key` / `model` 分组 |
 | B站 token 与金额 | 当日快照；历史读本插件归档 |
 | 日限额 | `token-budget.json` 的 token 与 cny 两套 |
 | 金额折算 | 动态载入 SurfCore 的 `model-prices.js`，与 SurfCore 自身计价同口径 |
+
+> v1.2.0 起卡片只展示 token 与金额，**不再显示调用次数**；去重后的 turn 计数仍在内部使用（进限流闸门与自愈判断），只是不上屏。
+
+## 模型保护（可选）
+
+两个配置文件都放在 `~/.dsh/surfcore-usage/`，改完重启 DSH 或重载插件生效：
+
+- `model-concurrency.json`：`{"enabled":true,"defaultMax":5,"models":{"zai/glm-4.1v-thinking-flash":5}}` —— 按 `provider/model` 限并发，未列出的走 `defaultMax`。
+- `model-failover.json`：`{"routes":{"primary/model":["backup/model"]},"neverSwitchPatterns":["without finish"]}` —— 只在**还没吐出任何内容**时切换，避免把半截回复丢掉。
 
 ## 关于"AI 也会回一句"
 

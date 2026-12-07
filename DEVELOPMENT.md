@@ -235,8 +235,8 @@ dsh plugin --profile <profile> add dsh-surfcore-usage
 改完代码要发新版本时：
 
 1. `package.json` 的 `version` +1（semver）
-2. `CHANGELOG`（可选，仓库里没有就跳过）
-3. 重新 `npm publish`
+2. `CHANGELOG.md` 顶部加一节（写清 新增 / 调整 / 修复）
+3. 重新 `npm publish`（如需发 npm）
 4. `git tag v<version> && git push --tags`
 5. 市场条目一般不用改（跟着仓库走）
 

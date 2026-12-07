@@ -9,6 +9,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { refreshCapState, CAP_FILE } from './lib/daily-cap.js';
+import { installModelConcurrency, readConfig as readConcConfig } from './lib/model-concurrency.js';
+import { installModelFailover, readConfig as readFoConfig } from './lib/model-failover.js';
 import {
   DSH_HOME, PLUGIN_HOME, detectSurfCoreRoot, detectSurfCoreSettings,
   readJson, writeJson, localDay, renderText, renderImage, clearDay,
@@ -65,6 +68,7 @@ function buildCommandRe(cfg) {
   return new RegExp(`^\\/(${escapeRe(cfg.cmdUsage)}|${escapeRe(cfg.cmdClear)})(?:\\s+(\\S+))?$`, 'i');
 }
 
+
 /** 从 OneBot message 段里拼出纯文本 */
 function plainOf(message, raw) {
   if (typeof raw === 'string' && raw.trim()) return raw.trim();
@@ -85,7 +89,7 @@ function validDate(arg) {
   return s;
 }
 
-export const inject = ['webServer'];
+export const inject = ['webServer', 'llm'];
 
 export function apply(ctx, config = {}) {
   const LOG_FILE = path.join(PLUGIN_HOME, 'plugin.log');
@@ -108,12 +112,57 @@ export function apply(ctx, config = {}) {
 
   log('apply() 进入', { node: process.versions?.node, electron: process.versions?.electron });
 
+  // ── 模型保护：按模型限并发 + 429/超时自动切备用模型 ──────────────
+  // 装在 apply 最前面：即使后面因为没配 ownerQQ 提前 return，这两层保护也要生效。
+  try {
+    const llmSvc = ctx.get ? ctx.get('llm') : ctx.llm;
+    if (llmSvc && typeof llmSvc.stream === 'function') {
+      const disposeConc = installModelConcurrency(llmSvc, { log });
+      ctx.effect(() => disposeConc);
+      log('[model-concurrency] 已启用', JSON.stringify(readConcConfig().models));
+
+      const disposeFo = installModelFailover(llmSvc, { log });
+      ctx.effect(() => disposeFo);
+      log('[model-failover] 已启用', JSON.stringify(readFoConfig().routes));
+    } else {
+      log('[model-guard] llm 服务不可用，跳过');
+    }
+  } catch (e) { logErr('[model-guard] 安装失败', String((e && e.message) || e)); }
+
   const cfgRef = { cfg: loadConfig() };
   let cfg = cfgRef.cfg;
   log('配置载入', cfg);
   if (cfg.enabled === false) { log('插件已停用（config.enabled=false）'); return; }
   if (!cfg.ownerQQ) { logErr('未配置 ownerQQ，且无法从 SurfCore 配置探测'); return; }
   if (!cfg.surfCorePath) { logErr('未找到 SurfCore 目录'); return; }
+
+  // ── 每日调用次数上限（700/天，更新不回退）────────────────────────────
+  // 每次 DSH 启动都幂等补一次 SurfCore 的 token-guard 补丁：SurfCore 更新后
+  // 源码被覆盖，这里会自动补回去。计数走账本，落盘到 daily-calls.json。
+  try {
+    // 补丁已按需求回退：这里只统计，不再改 SurfCore 源码
+    log('[daily-cap] 已停用源码补丁（仅保留用量统计）');
+
+    const st = refreshCapState(cfg.surfCorePath);
+    log('[daily-cap] 今日调用', st.calls, '/', st.limit || '不限', st.blocked ? '已达上限' : '');
+  } catch (e) { logErr('[daily-cap] 初始化失败', String(e && e.message || e)); }
+
+  ctx.effect(() => {
+    // 每分钟刷新计数；每 10 分钟确认补丁还在（SurfCore 可能在运行中被更新）
+    let tick = 0;
+    const timer = setInterval(() => {
+      try {
+        tick += 1;
+        refreshCapState(cfgRef.cfg.surfCorePath);
+        if (tick % 10 === 0) {
+          const rootNow = cfgRef.cfg.surfCorePath;
+          // 补丁已停用：不再自动重打
+        }
+      } catch (e) { logErr('[daily-cap] tick 失败', String(e && e.message || e)); }
+    }, 60000);
+    timer.unref?.();
+    return () => clearInterval(timer);
+  });
 
   let closed = false;
   let sock = null;
@@ -367,6 +416,28 @@ export function apply(ctx, config = {}) {
         if (!isLocalRequest(req)) { sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
         let pathname = '/';
         try { pathname = new URL(req.url, 'http://127.0.0.1').pathname; } catch { /* 忽略 */ }
+
+        if (pathname === `${API_BASE}/concurrency` && req.method === 'GET') {
+          try {
+            const cfgC = readConcConfig();
+            const llmSvc = ctx.get ? ctx.get('llm') : ctx.llm;
+            const stats = llmSvc && llmSvc[Symbol.for('dsh-surfcore-usage.model-concurrency')]
+              ? llmSvc[Symbol.for('dsh-surfcore-usage.model-concurrency')].stats()
+              : [];
+            sendJson(res, 200, { ok: true, enabled: cfgC.enabled, defaultMax: cfgC.defaultMax, models: cfgC.models, stats, file: 'model-concurrency.json' });
+          } catch (e) { sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
+          return;
+        }
+
+        if (pathname === `${API_BASE}/cap` && req.method === 'GET') {
+          try {
+            const root = cfgRef.cfg.surfCorePath;
+            const st = refreshCapState(root);
+            sendJson(res, 200, { ok: true, day: st.day, calls: st.calls, limit: st.limit, blocked: st.blocked, patched: false, capFile: CAP_FILE });
+          } catch (e) { sendJson(res, 200, { ok: false, error: String(e && e.message || e) }); }
+          return;
+        }
+
 
         if (pathname === `${API_BASE}/config` && req.method === 'GET') {
           sendJson(res, 200, { ok: true, config: publicConfig() });
