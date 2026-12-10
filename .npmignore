@@ -1,0 +1,16 @@
+# Python 字节码缓存（随平台变化，绝不能进包）
+lib/__pycache__/
+**/__pycache__/
+*.pyc
+
+# 开发临时目录
+.tmp/
+preview/
+tmp/
+docs/
+scripts/
+
+# 系统杂项
+.gitignore
+.DS_Store
+Thumbs.db
