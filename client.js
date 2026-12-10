@@ -63,6 +63,18 @@ window.__ModuleLoader__.load({
         fontSize: 12.5, marginLeft: 'auto',
         color: kind === 'error' ? ERR : kind === 'ok' ? OK : SUB,
       }),
+      about: {
+        marginTop: 30, paddingTop: 18, borderTop: `1px solid ${BORDER}`,
+        display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap',
+      },
+      aboutName: { fontSize: 13, fontWeight: 600, color: FONT },
+      aboutVer: {
+        fontSize: 11.5, fontWeight: 600, color: BRAND,
+        background: 'rgba(47,111,237,0.10)', border: '1px solid rgba(47,111,237,0.22)',
+        borderRadius: 999, padding: '2px 9px', lineHeight: 1.5,
+      },
+      aboutDesc: { fontSize: 12, color: SUB, lineHeight: 1.7, margin: 0, width: '100%' },
+      aboutLink: { color: BRAND, textDecoration: 'none' },
     };
 
     // 焦点态需要伪类，用一次性 style 元素（卸载时随组件一起移除）
@@ -363,6 +375,30 @@ window.__ModuleLoader__.load({
             saving ? '保存中…' : '保存'),
           h('button', { style: styles.btnGhost, onClick: load, disabled: saving }, '重新读取'),
           h('span', { style: styles.msg(status.kind) }, status.text || '')),
+
+        // ── 关于 ───────────────────────────────────────────────
+        h('div', { style: styles.about },
+          h('span', { style: styles.aboutName }, 'SurfCore 用量'),
+          h('span', { style: styles.aboutVer }, 'v' + (form.version || '—')),
+          h('span', { style: { fontSize: 12, color: SUB } },
+            'Open source · MIT'),
+          h('p', { style: styles.aboutDesc },
+            '在 QQ 里用 /surfuse 查看 DeepSeek Harness 的 token 用量与花费，直接复用 SurfCore 的用量账本。',
+            h('br'),
+            h('a', {
+              style: styles.aboutLink,
+              href: 'https://github.com/yxl826/dsh-surfcore-usage',
+              target: '_blank',
+              rel: 'noreferrer',
+            }, 'github.com/yxl826/dsh-surfcore-usage'),
+            '  ·  ',
+            h('a', {
+              style: styles.aboutLink,
+              href: 'https://www.npmjs.com/package/dsh-surfcore-usage',
+              target: '_blank',
+              rel: 'noreferrer',
+            }, 'npm'),
+            '  ·  需要先装好 SurfCore')),
       );
     }
 

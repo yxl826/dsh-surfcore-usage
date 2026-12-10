@@ -1,6 +1,6 @@
 {
   "name": "dsh-surfcore-usage",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "在 QQ 里查询 SurfCore 的每日 Token 与人民币消耗，含各群/私聊与各模型拆分；可选按模型限并发、故障转移。指令与回复方式可在 DSH 设置页自定义。【需要先安装 SurfCore】",
   "type": "module",
   "exports": {

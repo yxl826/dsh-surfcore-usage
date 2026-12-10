@@ -20,6 +20,15 @@ import {
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_FILE = path.join(PLUGIN_HOME, 'config.json');
 
+// 版本号直接读 package.json，避免两处各写一遍导致对不上
+const PKG = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(MODULE_DIR, 'package.json'), 'utf8'));
+  } catch {
+    return { name: 'dsh-surfcore-usage', version: '0.0.0', description: '' };
+  }
+})();
+
 const DEFAULTS = {
   enabled: true,
   ownerQQ: '',
@@ -457,6 +466,10 @@ export function apply(ctx, config = {}) {
       accentColor: cfg.accentColor || '',
       showDevice: cfg.showDevice !== false,
       connected: Boolean(sock),
+      // 关于区块用：版本号 / 插件名 / 描述，统一从 package.json 取
+      version: PKG.version || '0.0.0',
+      pluginName: PKG.name || 'dsh-surfcore-usage',
+      pluginDesc: PKG.description || '',
     };
   }
 
