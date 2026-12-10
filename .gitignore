@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 *.log
 .DS_Store
+.tmp/
+preview/
+tmp/
+assets/*.png

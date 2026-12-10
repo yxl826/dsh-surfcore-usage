@@ -31,6 +31,14 @@ const DEFAULTS = {
   imageReply: true,
   cmdUsage: 'surfuse',
   cmdClear: 'surfclear',
+  // 悬浮框 / 自定义效果图
+  // background 留空字符串时，渲染器会回落到插件自带的「大肥鱼竖屏壁纸」
+  background: '',
+  theme: 'light',
+  cardOpacity: 0.2,
+  cardBlur: 6,
+  accentColor: '',
+  showDevice: true,
 };
 
 function loadConfig() {
@@ -227,7 +235,16 @@ export function apply(ctx, config = {}) {
     }
 
     if (cfg.imageReply) {
-      const b64 = await renderImage(cfg.surfCorePath, date);
+      const b64 = await renderImage(cfg.surfCorePath, date, {
+        device: cfg.showDevice !== false,
+        style: {
+          background: cfg.background || '',
+          theme: cfg.theme || 'light',
+          opacity: Number(cfg.cardOpacity ?? 0.2),
+          blur: Number(cfg.cardBlur ?? 6),
+          accent: cfg.accentColor || '',
+        },
+      });
       if (b64) { await replyImage(kind, id, b64, `SurfCore 用量 ${date}`); log('已发送图片', date); return true; }
       log('图片渲染失败，回退文本');
     }
@@ -392,6 +409,35 @@ export function apply(ctx, config = {}) {
     });
   }
 
+  /** 读二进制 body（背景图上传用），上限 16MB。 */
+  function readBodyBuffer(req, limit = 16 * 1024 * 1024) {
+    return new Promise((resolve) => {
+      const chunks = [];
+      let size = 0;
+      let over = false;
+      req.on('data', (c) => {
+        if (over) return;
+        size += c.length;
+        if (size > limit) { over = true; try { req.destroy(); } catch { /* 忽略 */ } return; }
+        chunks.push(c);
+      });
+      req.on('end', () => { if (!over) resolve(Buffer.concat(chunks)); else resolve(null); });
+      req.on('error', () => resolve(null));
+    });
+  }
+
+  /** 按文件头判断图片类型，返回 {ext, mime} 或 null。 */
+  function sniffImage(buf) {
+    if (!buf || buf.length < 12) return null;
+    const b = buf;
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return { ext: 'png', mime: 'image/png' };
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { ext: 'jpg', mime: 'image/jpeg' };
+    if (b.slice(0, 4).toString('ascii') === 'RIFF' && b.slice(8, 12).toString('ascii') === 'WEBP') return { ext: 'webp', mime: 'image/webp' };
+    if (b.slice(0, 3).toString('ascii') === 'GIF') return { ext: 'gif', mime: 'image/gif' };
+    if (b[0] === 0x42 && b[1] === 0x4d) return { ext: 'bmp', mime: 'image/bmp' };
+    return null;
+  }
+
   function publicConfig() {
     return {
       enabled: cfg.enabled,
@@ -404,6 +450,12 @@ export function apply(ctx, config = {}) {
       imageReply: cfg.imageReply,
       cmdUsage: cfg.cmdUsage,
       cmdClear: cfg.cmdClear,
+      background: cfg.background || '',
+      theme: cfg.theme || 'light',
+      cardOpacity: Number(cfg.cardOpacity ?? 0.2),
+      cardBlur: Number(cfg.cardBlur ?? 6),
+      accentColor: cfg.accentColor || '',
+      showDevice: cfg.showDevice !== false,
       connected: Boolean(sock),
     };
   }
@@ -444,6 +496,79 @@ export function apply(ctx, config = {}) {
           return;
         }
 
+        if (pathname === `${API_BASE}/preview` && req.method === 'POST') {
+          const raw = await readBody(req);
+          let patch;
+          try { patch = JSON.parse(raw); } catch { sendJson(res, 400, { ok: false, error: 'invalid json' }); return; }
+          if (!patch || typeof patch !== 'object') { sendJson(res, 400, { ok: false, error: 'invalid body' }); return; }
+          const merged = {
+            ...loadConfig(),
+            background: typeof patch.background === 'string' ? patch.background.trim() : (cfg.background || ''),
+            theme: ['dark', 'light'].includes(patch.theme) ? patch.theme : (cfg.theme || 'light'),
+            cardOpacity: Number.isFinite(Number(patch.cardOpacity)) ? Number(patch.cardOpacity) : (cfg.cardOpacity ?? 0.2),
+            cardBlur: Number.isFinite(Number(patch.cardBlur)) ? Number(patch.cardBlur) : (cfg.cardBlur ?? 6),
+            accentColor: typeof patch.accentColor === 'string' ? patch.accentColor.trim() : (cfg.accentColor || ''),
+            showDevice: typeof patch.showDevice === 'boolean' ? patch.showDevice : (cfg.showDevice !== false),
+          };
+          try {
+            const b64 = await renderImage(merged.surfCorePath, localDay(), {
+              device: merged.showDevice,
+              style: {
+                background: merged.background,
+                theme: merged.theme,
+                opacity: merged.cardOpacity,
+                blur: merged.cardBlur,
+                accent: merged.accentColor,
+              },
+            });
+            if (!b64) { sendJson(res, 500, { ok: false, error: '渲染失败（检查 Pillow 是否可用）' }); return; }
+            sendJson(res, 200, { ok: true, image: 'data:image/png;base64,' + b64 });
+          } catch (e) {
+            sendJson(res, 500, { ok: false, error: String(e?.message || e) });
+          }
+          return;
+        }
+
+        if (pathname === `${API_BASE}/background` && req.method === 'POST') {
+          // 直接上传背景图（二进制 body），存到插件目录，配置里记绝对路径。
+          try {
+            const buf = await readBodyBuffer(req);
+            if (!buf || !buf.length) { sendJson(res, 400, { ok: false, error: '空文件' }); return; }
+            if (buf.length > 16 * 1024 * 1024) { sendJson(res, 413, { ok: false, error: '图片不能超过 16MB' }); return; }
+            const kind = sniffImage(buf);
+            if (!kind) { sendJson(res, 400, { ok: false, error: '不是有效图片（支持 PNG/JPG/WebP/GIF/BMP）' }); return; }
+            const dir = path.join(PLUGIN_HOME, 'assets');
+            fs.mkdirSync(dir, { recursive: true });
+            const file = path.join(dir, 'background.' + kind.ext);
+            fs.writeFileSync(file, buf);
+            // 清掉旧扩展名的残留
+            for (const e of ['png', 'jpg', 'webp', 'gif', 'bmp']) {
+              const old = path.join(dir, 'background.' + e);
+              if (old !== file && fs.existsSync(old)) { try { fs.unlinkSync(old); } catch { /* 忽略 */ } }
+            }
+            const next = { ...loadConfig(), background: file };
+            writeJson(CONFIG_FILE, next);
+            cfg = next;
+            sendJson(res, 200, { ok: true, background: file, bytes: buf.length, config: publicConfig() });
+          } catch (e) {
+            sendJson(res, 500, { ok: false, error: String((e && e.message) || e) });
+          }
+          return;
+        }
+
+        if (pathname === `${API_BASE}/background` && req.method === 'DELETE') {
+          const dir = path.join(PLUGIN_HOME, 'assets');
+          for (const e of ['png', 'jpg', 'webp', 'gif', 'bmp']) {
+            const old = path.join(dir, 'background.' + e);
+            if (fs.existsSync(old)) { try { fs.unlinkSync(old); } catch { /* 忽略 */ } }
+          }
+          const next = { ...loadConfig(), background: '' };
+          writeJson(CONFIG_FILE, next);
+          cfg = next;
+          sendJson(res, 200, { ok: true, config: publicConfig() });
+          return;
+        }
+
         if (pathname === `${API_BASE}/config` && req.method === 'POST') {
           const raw = await readBody(req);
           let patch;
@@ -470,6 +595,19 @@ export function apply(ctx, config = {}) {
           if (wst && wst !== '***') next.wsAccessToken = wst;
           if (typeof patch.imageReply === 'boolean') next.imageReply = patch.imageReply;
           if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
+          // 悬浮框风格配置
+          if (typeof patch.background === 'string') next.background = patch.background.trim();
+          if (['dark', 'light'].includes(patch.theme)) next.theme = patch.theme;
+          if (patch.cardOpacity !== undefined) {
+            const o = Number(patch.cardOpacity);
+            if (Number.isFinite(o)) next.cardOpacity = Math.min(1, Math.max(0.0, o));
+          }
+          if (patch.cardBlur !== undefined) {
+            const b = Number(patch.cardBlur);
+            if (Number.isFinite(b)) next.cardBlur = Math.min(24, Math.max(0, Math.round(b)));
+          }
+          if (typeof patch.accentColor === 'string') next.accentColor = patch.accentColor.trim();
+          if (typeof patch.showDevice === 'boolean') next.showDevice = patch.showDevice;
 
           if (next.cmdUsage.toLowerCase() === next.cmdClear.toLowerCase()) {
             sendJson(res, 400, { ok: false, error: '查询命令与清理命令不能同名' });

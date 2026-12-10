@@ -26,8 +26,16 @@ window.__ModuleLoader__.load({
     const styles = {
       wrap: { padding: '2px 0 28px', maxWidth: 720, color: FONT },
       head: { fontSize: 17, fontWeight: 600, margin: '0 0 6px', color: FONT },
+      subhead: {
+        fontSize: 14, fontWeight: 600, color: FONT, margin: '26px 0 12px',
+        paddingTop: 18, borderTop: `1px solid ${BORDER}`,
+      },
       hint: { fontSize: 12.5, margin: '0 0 22px', color: SUB, lineHeight: 1.75 },
       row: { marginBottom: 18 },
+      rangeRow: { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 },
+      rangeLabel: { fontSize: 13, color: FONT, minWidth: 76 },
+      range: { flex: 1, accentColor: BRAND, cursor: 'pointer' },
+      rangeVal: { fontSize: 12.5, color: SUB, minWidth: 52, textAlign: 'right' },
       label: { display: 'block', fontSize: 13.5, fontWeight: 500, color: FONT, marginBottom: 6 },
       desc: { fontSize: 12, color: SUB, marginTop: 6, lineHeight: 1.65 },
       input: {
@@ -72,6 +80,8 @@ window.__ModuleLoader__.load({
       const [form, setForm] = useState(null);
       const [status, setStatus] = useState({ kind: '', text: '' });
       const [saving, setSaving] = useState(false);
+      const [previewing, setPreviewing] = useState(false);
+      const [preview, setPreview] = useState('');
 
       const load = useCallback(async () => {
         try {
@@ -89,7 +99,19 @@ window.__ModuleLoader__.load({
       const set = (k) => (ev) => {
         const v = ev?.target?.type === 'checkbox' ? ev.target.checked : ev.target.value;
         setForm((prev) => ({ ...(prev || {}), [k]: v }));
+        // 一改字段就把「已保存」之类的旧提示清掉
+        setStatus({ kind: '', text: '' });
       };
+
+      // 提示自动消失：成功 3s、失败 6s（成功后不需要一直挂着）
+      useEffect(() => {
+        const kind = status?.kind;
+        if (!kind) return undefined;
+        const t = setTimeout(() => {
+          setStatus((cur) => (cur?.kind === kind ? { kind: '', text: '' } : cur));
+        }, kind === 'ok' ? 3000 : 6000);
+        return () => clearTimeout(t);
+      }, [status?.kind, status?.text]);
 
       const save = async () => {
         if (!form) return;
@@ -103,6 +125,12 @@ window.__ModuleLoader__.load({
             cmdClear: form.cmdClear,
             imageReply: form.imageReply,
             enabled: form.enabled,
+            background: form.background,
+            theme: form.theme,
+            cardOpacity: Number(form.cardOpacity),
+            cardBlur: Number(form.cardBlur),
+            accentColor: form.accentColor,
+            showDevice: form.showDevice,
           };
           const r = await fetch(API, {
             method: 'POST',
@@ -121,6 +149,81 @@ window.__ModuleLoader__.load({
           setStatus({ kind: 'error', text: '保存失败：' + (e?.message || e) });
         } finally {
           setSaving(false);
+        }
+      };
+
+      // 背景图：选中文件就立刻上传（不用先点保存）
+      const onPickBackground = async (ev) => {
+        const file = ev?.target?.files?.[0];
+        if (!file) return;
+        if (file.size > 16 * 1024 * 1024) {
+          setStatus({ kind: 'error', text: '图片不能超过 16MB' });
+          return;
+        }
+        setSaving(true);
+        setStatus({ kind: '', text: '正在上传背景图…' });
+        try {
+          const buf = await file.arrayBuffer();
+          const r = await fetch(API.replace('/config', '/background'), {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: buf,
+          });
+          const j = await r.json();
+          if (j?.ok) {
+            setForm((prev) => ({ ...(prev || {}), background: j.background }));
+            setStatus({ kind: 'ok', text: '背景图已上传（点击预览查看效果）' });
+          } else {
+            setStatus({ kind: 'error', text: '上传失败：' + (j?.error || r.status) });
+          }
+        } catch (e) {
+          setStatus({ kind: 'error', text: '上传失败：' + (e?.message || e) });
+        } finally {
+          setSaving(false);
+          if (ev?.target) { try { ev.target.value = ''; } catch { /* 忽略 */ } }
+        }
+      };
+
+      const removeBackground = async () => {
+        setSaving(true);
+        try {
+          const r = await fetch(API.replace('/config', '/background'), {
+            method: 'DELETE', credentials: 'same-origin',
+          });
+          const j = await r.json();
+          if (j?.ok) {
+            setForm((prev) => ({ ...(prev || {}), background: '' }));
+            setStatus({ kind: 'ok', text: '已清除背景图' });
+          } else {
+            setStatus({ kind: 'error', text: '清除失败：' + (j?.error || r.status) });
+          }
+        } catch (e) {
+          setStatus({ kind: 'error', text: '清除失败：' + (e?.message || e) });
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      const doPreview = async () => {        if (!form) return;
+        setPreviewing(true);
+        setPreview('');
+        try {
+          const r = await fetch(API.replace('/config', '/preview'), {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              background: form.background, theme: form.theme,
+              cardOpacity: Number(form.cardOpacity), cardBlur: Number(form.cardBlur),
+              accentColor: form.accentColor, showDevice: !!form.showDevice,
+            }),
+          });
+          const j = await r.json();
+          if (j?.ok && j.image) setPreview(j.image);
+          else setStatus({ kind: 'error', text: '预览失败：' + (j?.error || r.status) });
+        } catch (e) {
+          setStatus({ kind: 'error', text: '预览失败：' + (e?.message || e) });
+        } finally {
+          setPreviewing(false);
         }
       };
 
@@ -179,6 +282,81 @@ window.__ModuleLoader__.load({
           h('label', { style: styles.check },
             h('input', { type: 'checkbox', checked: !!form.imageReply, onChange: set('imageReply') }),
             '发送图片卡片（未安装 Pillow 时自动回退文本）')),
+
+        h('div', { style: styles.subhead }, '悬浮框样式'),
+
+        h(Field, {
+          label: '主题',
+          desc: '卡片配色。浅色毛玻璃用深色字，任何壁纸上都读得清；深色毛玻璃适合夜间。',
+        }, h('select', {
+          className: 'scu-input', style: styles.input, value: form.theme || 'light',
+          onChange: set('theme'),
+        },
+          h('option', { value: 'light' }, '浅色毛玻璃（默认，深色字）'),
+          h('option', { value: 'dark' }, '深色毛玻璃（夜间用）'))),
+
+        h(Field, {
+          label: '背景图',
+          desc: '上传一张图铺满并模糊作为毛玻璃底（PNG/JPG/WebP/GIF/BMP，≤16MB）。不传时用内置的「大肥鱼竖屏壁纸」。',
+        },
+          h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+            h('input', {
+              type: 'file', accept: 'image/*',
+              style: { ...styles.input, padding: '6px', flex: '1 1 220px' },
+              onChange: onPickBackground,
+            }),
+            form.background
+              ? h('button', {
+                  type: 'button', style: styles.btnGhost,
+                  onClick: () => { void removeBackground(); },
+                }, '清除背景图')
+              : null),
+          form.background
+            ? h('div', { style: styles.hint }, '当前：' + form.background)
+            : null),
+
+        h('div', { style: styles.rangeRow },
+          h('span', { style: styles.rangeLabel }, '不透明度'),
+          h('input', {
+            type: 'range', min: '0.2', max: '1', step: '0.02', style: styles.range,
+            value: form.cardOpacity ?? 0.2, onChange: set('cardOpacity'),
+          }),
+          h('span', { style: styles.rangeVal }, Math.round((Number(form.cardOpacity) || 0.2) * 100) + '%')),
+
+        h('div', { style: styles.rangeRow },
+          h('span', { style: styles.rangeLabel }, '毛玻璃模糊'),
+          h('input', {
+            type: 'range', min: '0', max: '24', step: '1', style: styles.range,
+            value: form.cardBlur === undefined ? 9 : Number(form.cardBlur),
+            onChange: set('cardBlur'),
+          }),
+          h('span', { style: styles.rangeVal }, (form.cardBlur === undefined ? 9 : Number(form.cardBlur)) + ' px')),
+
+        h(Field, {
+          label: '强调色',
+          desc: '留空则用主题默认色；选中后覆盖主题强调色。',
+        }, h('input', {
+          type: 'color', style: { ...styles.input, width: 72, padding: '4px 6px', height: 38 },
+          value: form.accentColor || '#6c5ce7', onChange: set('accentColor'),
+        })),
+
+        h(Field, { label: '附加信息' },
+          h('label', { style: styles.check },
+            h('input', { type: 'checkbox', checked: form.showDevice !== false, onChange: set('showDevice') }),
+            '卡片底部显示设备信息（CPU / 内存 / 运行时间）')),
+
+        h('div', { style: styles.bar },
+          h('button', {
+            style: styles.btnGhost, onClick: doPreview, disabled: previewing || saving,
+          }, previewing ? '预览中…' : '预览效果'),
+          preview ? h('img', {
+            src: preview,
+            alt: '预览',
+            style: {
+              display: 'block', maxWidth: '100%', marginTop: 16, borderRadius: 12,
+              border: `1px solid ${BORDER}`,
+            },
+          }) : null),
 
         h('div', { style: styles.bar },
           h('button', { style: styles.btn, onClick: save, disabled: saving },
