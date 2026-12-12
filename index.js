@@ -20,14 +20,21 @@ import {
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_FILE = path.join(PLUGIN_HOME, 'config.json');
 
-// 版本号直接读 package.json，避免两处各写一遍导致对不上
-const PKG = (() => {
+// 版本号直接读 package.json，避免两处各写一遍导致对不上。
+// 注意：不能在模块顶层一次性求值——DSH 的 ESM 模块按 URL 缓存，
+// 升级版本后即使 disable/enable 插件，顶层常量仍是旧值，
+// 界面上就会一直显示升级前的版本号。改成按 mtime 缓存的懒读取。
+const PKG_FILE = path.join(MODULE_DIR, 'package.json');
+let pkgCache = { mtime: -1, data: { name: 'dsh-surfcore-usage', version: '0.0.0', description: '' } };
+function pkg() {
   try {
-    return JSON.parse(fs.readFileSync(path.join(MODULE_DIR, 'package.json'), 'utf8'));
-  } catch {
-    return { name: 'dsh-surfcore-usage', version: '0.0.0', description: '' };
-  }
-})();
+    const st = fs.statSync(PKG_FILE);
+    if (st.mtimeMs !== pkgCache.mtime) {
+      pkgCache = { mtime: st.mtimeMs, data: JSON.parse(fs.readFileSync(PKG_FILE, 'utf8')) };
+    }
+  } catch { /* 读失败沿用上一次的值 */ }
+  return pkgCache.data;
+}
 
 const DEFAULTS = {
   enabled: true,
@@ -466,10 +473,10 @@ export function apply(ctx, config = {}) {
       accentColor: cfg.accentColor || '',
       showDevice: cfg.showDevice !== false,
       connected: Boolean(sock),
-      // 关于区块用：版本号 / 插件名 / 描述，统一从 package.json 取
-      version: PKG.version || '0.0.0',
-      pluginName: PKG.name || 'dsh-surfcore-usage',
-      pluginDesc: PKG.description || '',
+      // 关于区块用：版本号 / 插件名 / 描述，统一从 package.json 取（懒读，升级后立即生效）
+      version: pkg().version || '0.0.0',
+      pluginName: pkg().name || 'dsh-surfcore-usage',
+      pluginDesc: pkg().description || '',
     };
   }
 
